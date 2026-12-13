@@ -1,0 +1,921 @@
+% =====================================================================
+%  Smart Hospital Network: Cisco Packet Tracer + Microsoft Azure
+%  Computer Networks project report
+%  Compile with pdfLaTeX (Overleaf default). Compile twice for the
+%  table of contents and references.
+% =====================================================================
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,shapes.symbols,arrows.meta,fit,calc,backgrounds}
+\usepackage[hidelinks]{hyperref}
+
+\onehalfspacing
+\setlength{\parskip}{0.5em}
+\setlength{\parindent}{0pt}
+\captionsetup{font=small,labelfont=bf}
+\setlist{itemsep=0.2em,topsep=0.3em}
+\renewcommand{\arraystretch}{1.25}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% ---------- things you may want to edit ------------------------------
+\newcommand{\projecttitle}{Design and Implementation of a Secure Smart Hospital Network using Cisco Packet Tracer and Microsoft Azure}
+\newcommand{\coursename}{Computer Networks}
+\newcommand{\facultyname}{[Faculty name]}          % <-- fill in
+\newcommand{\submitdate}{November 2026}
+% ---------------------------------------------------------------------
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Smart Hospital Network}
+\rhead{\small \coursename}
+\cfoot{\thepage}
+\setlength{\headheight}{15pt}
+
+% Colours used in the diagrams
+\definecolor{corec}{RGB}{31,78,121}
+\definecolor{accessc}{RGB}{46,117,182}
+\definecolor{secc}{RGB}{192,57,43}
+\definecolor{srvc}{RGB}{39,124,89}
+\definecolor{cloudc}{RGB}{90,90,160}
+\definecolor{lightbg}{RGB}{242,246,250}
+\definecolor{okc}{RGB}{20,140,110}
+
+% Screenshot helper.
+% \shot{file name inside images/}{height of empty box}{caption}{label}
+% If the image file exists it is shown. If not, an empty box is drawn
+% so the report still compiles.
+\newcommand{\shot}[4]{%
+\begin{figure}[H]
+  \centering
+  \IfFileExists{images/#1}{%
+     \includegraphics[width=0.92\linewidth]{images/#1}%
+  }{%
+     \fbox{\parbox[c][#2][c]{0.9\linewidth}{\centering
+       \textit{Screenshot to be added}\\[0.4em]
+       \small upload the picture as \texttt{images/#1}}}%
+  }
+  \caption{#3}
+  \label{#4}
+\end{figure}}
+
+\begin{document}
+
+% ============================ TITLE PAGE =============================
+\begin{titlepage}
+\centering
+{\Large\bfseries Amrita Vishwa Vidyapeetham\par}
+\vspace{0.2cm}
+{\large Bengaluru Campus\par}
+\vspace{0.2cm}
+{\large Department of Computer Science and Engineering\par}
+\vspace{2.2cm}
+{\large Project Report\par}
+\vspace{0.6cm}
+{\LARGE\bfseries \projecttitle\par}
+\vspace{1.6cm}
+{\large Course: \coursename\par}
+\vspace{1.6cm}
+{\large\bfseries Submitted by\par}
+\vspace{0.4cm}
+\begin{tabular}{ll}
+\toprule
+\textbf{Name} & \textbf{Roll number}\\
+\midrule
+Saketh Aryan Amineni & BL.SC.U4CSE24245\\
+Cherukuri Sri Nithya & BL.SC.U4CSE24210\\
+M. Janani Sree & BL.SC.U4CSE24227\\
+\bottomrule
+\end{tabular}
+\vfill
+{\large Submitted to: \facultyname\par}
+\vspace{0.6cm}
+{\large \submitdate\par}
+\end{titlepage}
+
+\pagenumbering{roman}
+
+% ============================== ABSTRACT =============================
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+
+A hospital network carries very different kinds of traffic at the same time. Doctors open patient records, radiology sends large scan images, nurses make phone calls, patient monitors send readings, and visitors use the guest Wi-Fi. If all of this sits on one flat network, one infected phone or one failed switch can affect patient care.
+
+In this project we designed a small ``smart hospital'' network and built it twice. First we built it in Cisco Packet Tracer as a normal campus network with switches, routers and a firewall. It has one VLAN per department, two core switches that back each other up, a firewall with a DMZ for the public web portal, IP phones, a Wi-Fi access point and a link to a simulated cloud site. Then we rebuilt the same idea inside Microsoft Azure, where there are no switches to configure. There, each department became a subnet and each firewall rule became a Network Security Group (NSG) rule.
+
+We tested both versions. In Packet Tracer, 24 checks passed, covering VLANs, routing, services, allowed traffic, blocked traffic and failover. When we switched off one whole core switch, a running ping lost about five packets and then carried on through the second switch. In Azure, we ran 7 tests on real virtual machines. The 4 flows that should work connected, and the 3 flows that should be blocked were dropped. Each Azure result is backed by a real packet capture and by Azure's own IP flow verify tool, which names the rule that made the decision.
+
+\textbf{Keywords:} hospital network, VLAN, OSPF, HSRP, ACL, DMZ, VoIP, Cisco Packet Tracer, Microsoft Azure, Network Security Group, packet capture.
+
+\newpage
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+% ============================ INTRODUCTION ===========================
+\section{Introduction}
+
+\subsection{Background}
+
+Hospitals depend on their network all day and all night. The Electronic Health Record (EHR) system holds every patient's history. The PACS server stores X-ray and scan images. Phones, patient monitors and pharmacy systems all need the network to do their job. So the network has to do three things well:
+
+\begin{itemize}
+  \item \textbf{Keep working.} If one device or cable fails, staff should still reach patient records.
+  \item \textbf{Keep things apart.} A visitor on guest Wi-Fi or a cheap IoT sensor should never be able to reach the patient database.
+  \item \textbf{Treat important traffic first.} A voice call or an ICU alert matters more than a file download.
+\end{itemize}
+
+\subsection{Problem statement}
+
+A simple flat network, where every device is in the same LAN, fails on all three points. Any device can talk to any other device, so one infected machine can spread across the hospital. And if the single gateway dies, everything stops. Our aim was to design a hospital network that is segmented, secure and redundant, and then to prove with tests that it really behaves that way.
+
+\subsection{Objectives}
+
+\begin{enumerate}
+  \item Build a hospital network in Cisco Packet Tracer with one VLAN per department, redundancy, a firewall with a DMZ, voice and Wi-Fi.
+  \item Rebuild the same design in Microsoft Azure, where each department is a subnet and each firewall rule is an NSG rule.
+  \item Test every allowed path, every blocked path and every failover case, and record the results.
+\end{enumerate}
+
+% ========================== LITERATURE SURVEY ========================
+\section{Literature Survey}
+\label{sec:lit}
+
+We read fourteen papers before and during the project. We have grouped them by topic so it is easier to see how each group shaped our design.
+
+\subsection{Hospital and enterprise networks built in Packet Tracer}
+
+Kumar \textit{et al.}~\cite{kumar2023} designed a high-speed healthcare network in Cisco Packet Tracer that connects hospital services such as telemedicine, health records and medical imaging to cloud services. They stress low delay, high throughput and reliability, and they use QoS and load balancing to get there. This paper gave us the idea of linking the hospital to a cloud site.
+
+Jassim~\cite{jassim2024} designed a smart hospital network for the Medicine City hospital in Baghdad using Packet Tracer. The work focuses on VLAN management, subnetting and IP address planning, and reports low delay for patient monitoring. We followed the same habit of planning one subnet per department before touching any device.
+
+Ghosh \textit{et al.}~\cite{ghosh2025} proposed MediNet, a layered hospital network simulated in Packet Tracer. It uses VLANs, ACLs, NAT, VoIP, a DMZ, OSPF, STP and a simulated cloud for backups. This is the closest paper to our Packet Tracer design. Our work differs in two ways: we tested failover step by step, and we rebuilt the design on a real cloud platform instead of only simulating one.
+
+Mughaid \textit{et al.}~\cite{mughaid2026} built a secure IoT network for a smart hospital focused on diabetes care, again in Packet Tracer. They compare gateway redundancy protocols (HSRP, VRRP and GLBP), study load balancing, and run penetration tests against the design. Their work reminded us that a design should be attacked and tested, not just drawn.
+
+Liu \textit{et al.}~\cite{liu2025} studied a three-layer network for small and medium companies. They combine VLANs, OSPF, HSRP, ACLs, NAT and an IPsec VPN, and measure an HSRP failover of under six seconds when the main core switch is powered off. Our core design uses the same set of ideas, and our failover test follows their method.
+
+Siddique~\cite{siddique2011} is an older paper on hospital networking. It recommends private IP addressing, one subnet per floor, Layer~3 switches for fast switching between LANs, and a secure wireless LAN. These basic rules still hold, and our design uses all of them.
+
+Sebagabo \textit{et al.}~\cite{sebagabo2025} used inter-VLAN routing in a hospital emergency department. Each zone, such as triage and treatment, gets its own VLAN so that device data stays separate and can be given priority. This supports our choice of one VLAN per department with routing done at the core.
+
+\subsection{IoT in smart hospitals}
+
+Uslu \textit{et al.}~\cite{uslu2020} and Yadegari and Asosheh~\cite{yadegari2025} both describe layered IoT architectures for smart hospitals. Both name security and the large variety of devices as the hardest problems, and Yadegari and Asosheh treat security as a part of every layer. AbdulGhaffar \textit{et al.}~\cite{abdulghaffar2020} and Al-Joboury and Al-Hemiary~\cite{aljoboury2018} built IoT patient monitoring systems in Packet Tracer, where sensor readings flow to servers or to a cloud site. Sallabi \textit{et al.}~\cite{sallabi2025} reviewed how such networks are managed and monitored.
+
+From these papers we took one clear lesson. IoT devices are useful, but they are also the weakest devices on the network. So in our design they sit in their own segment and are kept away from clinical systems.
+
+\subsection{Security, firewalls and moving to the cloud}
+
+Anwar \textit{et al.}~\cite{anwar2021} reviewed firewall best practices for smart healthcare. They describe firewall types from simple packet filters and stateful firewalls to cloud firewalls, and they explain where a firewall should be placed. This guided our use of a stateful ASA firewall with a DMZ in Packet Tracer and of NSG rules in Azure.
+
+Gao~\cite{gao2022} studied the security problems a real hospital faced after moving its information system to the cloud, and the steps taken to fix them. The paper compares the network before and after the move. This matched our own project closely, because we also moved a hospital design from on-premises devices to the cloud and had to rethink how the rules are enforced.
+
+\subsection{Summary and gap}
+
+Most of these papers stop at a Packet Tracer simulation. Many show that the network works but do not show what happens when traffic should be blocked or when a device fails. Very few rebuild the design on a real cloud and capture real packets. Our project tries to fill this gap in a small way: we build the same hospital in both places, and we test allowed paths, blocked paths and failures.
+
+% ============================ PROPOSED METHOD ========================
+\section{Proposed Method}
+\label{sec:method}
+
+\subsection{Overall approach}
+
+We followed the same five steps for both parts of the project, as shown in Figure~\ref{fig:flow}. We first wrote down the departments and the policy. Then we built the network, tested it against the policy, fixed whatever failed and tested again.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  stp/.style={draw=corec, fill=lightbg, rounded corners=3pt, minimum height=1.1cm, text width=2.25cm, align=center, font=\small},
+  arr/.style={-{Stealth[length=2.5mm]}, thick, corec}]
+\node[stp] (a) {1. List departments and needs};
+\node[stp, right=0.45cm of a] (b) {2. Write the security policy};
+\node[stp, right=0.45cm of b] (c) {3. Build the network};
+\node[stp, right=0.45cm of c] (d) {4. Test allowed, blocked and failover};
+\node[stp, right=0.45cm of d] (e) {5. Fix and test again};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\draw[arr] (e.south) -- ++(0,-0.55) -| node[pos=0.25, below, font=\footnotesize]{repeat until every test passes} (c.south);
+\end{tikzpicture}}
+\caption{Steps followed in both parts of the project}
+\label{fig:flow}
+\end{figure}
+
+The hospital has these departments: Administration, ICU, Outpatients (OPD), Radiology and Lab, and Pharmacy. It also has medical IoT devices, IP phones, Wi-Fi users, a server room and a public web portal.
+
+\subsection{Part A: Hospital network in Cisco Packet Tracer}
+
+\subsubsection{Topology}
+
+Figure~\ref{fig:pt-topo} shows the network. We used a \emph{collapsed core} design. This means the core and distribution layers are combined in two Layer~3 switches, \texttt{Core-Dist-SW1} and \texttt{Core-Dist-SW2}. Every department has its own access switch, and every access switch has two uplinks, one to each core switch. So no single cable or core switch can cut a department off.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  core/.style={draw=corec, fill=corec!12, thick, rounded corners=2pt, minimum width=2.9cm, minimum height=0.95cm, align=center},
+  acc/.style={draw=accessc, fill=accessc!10, rounded corners=2pt, minimum width=1.85cm, minimum height=0.95cm, align=center},
+  sec/.style={draw=secc, fill=secc!10, thick, rounded corners=2pt, minimum width=2.4cm, minimum height=0.95cm, align=center},
+  srv/.style={draw=srvc, fill=srvc!10, rounded corners=2pt, minimum width=2.4cm, minimum height=0.85cm, align=center},
+  rtr/.style={draw=black!70, fill=black!5, rounded corners=2pt, minimum width=2.3cm, minimum height=0.95cm, align=center},
+  cld/.style={draw=cloudc, fill=cloudc!10, cloud, cloud puffs=11, aspect=2.4, inner sep=1pt, align=center},
+  lnk/.style={thick, black!65},
+  bak/.style={thick, black!45, dashed}]
+
+% Core
+\node[core] (c1) at (-3.6,0) {\textbf{Core-Dist-SW1}\\HSRP Active (110)};
+\node[core] (c2) at (3.6,0)  {\textbf{Core-Dist-SW2}\\HSRP Standby (100)};
+\draw[line width=1.6pt, corec] ([yshift=2pt]c1.east) -- ([yshift=2pt]c2.west);
+\draw[line width=1.6pt, corec] ([yshift=-2pt]c1.east) -- ([yshift=-2pt]c2.west);
+\node[font=\scriptsize, align=center, fill=white, inner sep=1pt] at (0,-0.5) {Po1: LACP EtherChannel};
+
+% Access switches
+\foreach \n/\x/\t in {a1/-6.75/{SW-Admin\\VLAN 10}, a2/-4.05/{SW-ICU\\VLAN 20}, a3/-1.35/{SW-OPD\\VLAN 30}, a4/1.35/{SW-Rad-Lab\\VLAN 40}, a5/4.05/{SW-Pharmacy\\VLAN 50}, a6/6.75/{SW-IoT-WiFi\\VLAN 60, 80}}
+  { \node[acc] (\n) at (\x,-3.4) {\t}; }
+\foreach \n in {a1,a2,a3,a4,a5,a6} { \draw[lnk] (\n.north) -- (c1.south); \draw[bak] (\n.north) -- (c2.south); }
+
+% End devices text
+\node[font=\scriptsize, align=center, below=2pt of a1] {PCs, printer\\IP phone (1001)};
+\node[font=\scriptsize, align=center, below=2pt of a2] {PCs, laptop\\IP phone (1002)};
+\node[font=\scriptsize, align=center, below=2pt of a3] {PCs, printer};
+\node[font=\scriptsize, align=center, below=2pt of a4] {PCs, printer};
+\node[font=\scriptsize, align=center, below=2pt of a5] {PCs, printer};
+\node[font=\scriptsize, align=center, below=2pt of a6] {Patient monitor, sensor\\Wi-Fi AP: guest phone,\\staff laptop};
+
+% Server farm
+\node[srv] (sf) at (-8.6,0) {\textbf{Server-Farm-SW}\\VLAN 99};
+\draw[lnk] (sf.east) -- (c1.west);
+\draw[bak] (sf.north east) to[bend left=14] (c2.north west);
+\node[font=\scriptsize, align=center, below=3pt of sf] {EHR-DB 10.10.99.10\\DHCP-DNS 10.10.99.11\\PACS-Syslog 10.10.99.12};
+
+% Firewall and edge
+\node[sec] (asa) at (0,2.9) {\textbf{Hosp-ASA-FW}\\inside 10.10.101.253};
+\draw[lnk] (c1.north) -- (asa.south west);
+\draw[lnk] (c2.north) -- (asa.south east);
+\node[font=\scriptsize, fill=white, inner sep=1pt] at (0,1.75) {VLAN 101 (FW\_INSIDE)};
+\node[srv] (dmz) at (-7.0,2.9) {\textbf{DMZ web portal}\\172.16.10.10};
+\draw[lnk, secc] (asa.west) -- node[above, font=\scriptsize]{dmz side: 172.16.10.1} (dmz.east);
+
+\node[rtr] (edge) at (0,5.0) {\textbf{Hosp-Edge-RTR}\\CME, WAN\_IN ACL};
+\draw[lnk] (asa.north) -- node[right, font=\scriptsize]{10.10.101.254} (edge.south);
+\node[rtr] (isp) at (4.2,5.0) {\textbf{ISP-Router}\\203.0.113.1};
+\draw[lnk] (edge.east) -- (isp.west);
+\node[rtr] (avg) at (8.0,5.0) {\textbf{Azure-VPN-GW}};
+\draw[lnk] (isp.east) -- (avg.west);
+\node[cld] (az) at (8.0,2.6) {Simulated Azure site\\192.168.10.0/24\\EHR backup, monitor VM};
+\draw[lnk] (avg.south) -- (az.north);
+
+% Legend
+\draw[lnk] (-9.6,5.3) -- ++(0.9,0) node[right, font=\scriptsize]{active link};
+\draw[bak] (-9.6,4.85) -- ++(0.9,0) node[right, font=\scriptsize]{backup link (STP blocks it until needed)};
+\end{tikzpicture}}
+\caption{Hospital network built in Cisco Packet Tracer}
+\label{fig:pt-topo}
+\end{figure}
+
+\shot{pt-topology.png}{7cm}{Screenshot of the final topology in Cisco Packet Tracer}{fig:pt-shot}
+
+\subsubsection{Devices used}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Main devices in the Packet Tracer network}
+\label{tab:pt-devices}
+\begin{tabularx}{\linewidth}{P{4.2cm}P{3.0cm}L}
+\toprule
+\textbf{Device} & \textbf{Model} & \textbf{Job}\\
+\midrule
+Core-Dist-SW1, Core-Dist-SW2 & Cisco 3560 & Layer 3 core switches. Route between VLANs, run HSRP and OSPF\\
+SW-Admin, SW-ICU, SW-OPD, SW-Rad-Lab, SW-Pharmacy, SW-IoT-WiFi & Cisco 2960 & One access switch per department\\
+Server-Farm-SW & Cisco 2960 & Connects the three servers\\
+Hosp-ASA-FW & Cisco ASA 5505 & Firewall with inside and DMZ zones\\
+Hosp-Edge-RTR & Cisco 2911 & Edge router to the ISP. Also runs the call manager (CME)\\
+ISP-Router, Azure-VPN-GW & Cisco 2911 and router & Stand in for the Internet and the cloud gateway\\
+EHR-DB-Srv, DHCP-DNS-Srv, PACS-Syslog-Srv & Server & Patient records, DHCP and DNS, imaging and Syslog\\
+Hosp-Web-Portal & Server & Public web site in the DMZ\\
+Azure-EHR-Backup, Azure-Monitor-VM & Server & Simulated cloud servers\\
+End devices & PCs, laptops, printers, 2 IP phones, patient monitor, sensor, Wi-Fi AP, guest phone, staff laptop & Users in each department\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{VLAN and IP plan}
+
+Each department has its own VLAN and its own /24 subnet. The pattern is the same everywhere, which makes it easy to remember: the virtual gateway is \texttt{.1}, Core-Dist-SW1 is \texttt{.2} and Core-Dist-SW2 is \texttt{.3}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{VLAN and IP address plan}
+\label{tab:vlan}
+\begin{tabular}{clll}
+\toprule
+\textbf{VLAN} & \textbf{Name / use} & \textbf{Subnet} & \textbf{Gateway (HSRP virtual IP)}\\
+\midrule
+10 & Administration & 10.10.10.0/24 & 10.10.10.1\\
+20 & ICU & 10.10.20.0/24 & 10.10.20.1\\
+30 & OPD & 10.10.30.0/24 & 10.10.30.1\\
+40 & Radiology and Lab & 10.10.40.0/24 & 10.10.40.1\\
+50 & Pharmacy & 10.10.50.0/24 & 10.10.50.1\\
+60 & Medical IoT & 10.10.60.0/24 & 10.10.60.1\\
+70 & VoIP (voice VLAN) & 10.10.70.0/24 & 10.10.70.1\\
+80 & Wi-Fi (guest and staff) & 10.10.80.0/24 & 10.10.80.1\\
+99 & Server farm & 10.10.99.0/24 & 10.10.99.1\\
+101 & Firewall inside link & 10.10.101.0/24 & 10.10.101.1\\
+\midrule
+-- & DMZ (on the ASA) & 172.16.10.0/24 & 172.16.10.1\\
+-- & Link to ISP & 203.0.113.0/30 & --\\
+-- & Simulated Azure site & 192.168.10.0/24 & --\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Protocols and features used}
+
+\textbf{Switching.}
+\begin{itemize}
+  \item \textbf{VLANs and 802.1Q trunks.} Access ports are placed in the department VLAN. Uplinks to the core are trunks that carry all VLANs.
+  \item \textbf{Spanning Tree (PVST+).} Each access switch has two uplinks. Spanning Tree keeps one forwarding and blocks the other, so there is no loop. If the active uplink fails, the blocked one takes over.
+  \item \textbf{EtherChannel with LACP.} The two core switches are joined by two gigabit cables bundled as one logical link, \texttt{Po1}. If one cable breaks, the other keeps the link up.
+\end{itemize}
+
+\textbf{Routing.}
+\begin{itemize}
+  \item \textbf{Inter-VLAN routing.} Each core switch has a switched virtual interface (SVI) for every VLAN, so routing between departments happens at the core.
+  \item \textbf{OSPF.} The two core switches and the edge router share routes using OSPF. The cores form neighbours only on VLAN 99 and VLAN 101. The department VLANs are set as passive, so they are still advertised but do not carry extra OSPF chatter.
+  \item \textbf{Static routes.} The cores and the edge router have a static route to the DMZ through the ASA. The ASA has a static route back to the hospital subnets through the HSRP virtual IP. The edge router has a default route to the ISP.
+\end{itemize}
+
+\textbf{Redundancy.}
+\begin{itemize}
+  \item \textbf{HSRP.} For every VLAN, the two core switches share one virtual gateway address. Core-Dist-SW1 has priority 110 and is Active. Core-Dist-SW2 has priority 100 and is Standby. Preempt is on, so SW1 takes the role back when it recovers. Figure~\ref{fig:hsrp} shows the idea.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small,
+  box/.style={draw=corec, fill=corec!10, rounded corners=2pt, minimum width=3.1cm, minimum height=1cm, align=center},
+  pc/.style={draw=accessc, fill=accessc!10, rounded corners=2pt, minimum width=2.6cm, minimum height=0.8cm, align=center},
+  vip/.style={draw=okc, fill=okc!12, rounded corners=8pt, minimum width=3.4cm, minimum height=0.8cm, align=center}]
+\node[box] (s1) at (-3.4,0) {Core-Dist-SW1\\10.10.20.2, priority 110};
+\node[box] (s2) at (3.4,0) {Core-Dist-SW2\\10.10.20.3, priority 100};
+\node[vip] (v) at (0,-1.7) {Virtual gateway 10.10.20.1};
+\node[pc] (p) at (0,-3.3) {PC-ICU (gateway = .1)};
+\draw[-{Stealth}, thick, okc] (v) -- node[left, font=\footnotesize, pos=0.45]{normally} (s1.south);
+\draw[-{Stealth}, thick, dashed, secc] (v) -- node[right, font=\footnotesize, pos=0.45]{if SW1 fails} (s2.south);
+\draw[-{Stealth}, thick] (p) -- (v);
+\end{tikzpicture}
+\caption{HSRP gateway for VLAN 20. The PC always uses 10.10.20.1 and does not notice which switch answers}
+\label{fig:hsrp}
+\end{figure}
+
+\textbf{Services.}
+\begin{itemize}
+  \item \textbf{DHCP and DNS.} One server (10.10.99.11) gives out addresses for every VLAN. The core SVIs forward DHCP requests to it with a helper address. The same server is the DNS server.
+  \item \textbf{HTTP.} The hospital web portal runs on a server in the DMZ.
+  \item \textbf{Syslog.} The core switches and the edge router send their log messages to the Syslog server at 10.10.99.12.
+\end{itemize}
+
+\textbf{Voice.}
+\begin{itemize}
+  \item \textbf{VoIP with Cisco CME.} The edge router acts as the call manager. Two IP phones register with extensions 1001 (Admin) and 1002 (ICU).
+  \item \textbf{Voice VLAN.} A phone and a PC share one switch port. The phone uses VLAN 70 and the PC uses the department VLAN.
+  \item \textbf{TFTP.} The DHCP pool for phones tells them where the call manager is, and the phones download their settings from it.
+\end{itemize}
+
+\textbf{Quality of Service.}
+\begin{itemize}
+  \item \textbf{DSCP trust.} QoS is switched on, and the access ports and core ports trust the DSCP priority marks set by phones, so voice keeps its high priority across the network.
+  \item \textbf{DSCP marking.} Traffic from the IoT switch is marked as low priority (DSCP 8) at the core.
+\end{itemize}
+
+\textbf{Wireless and cloud.}
+\begin{itemize}
+  \item \textbf{Wi-Fi access point.} One standalone access point on the IoT/Wi-Fi switch serves a guest phone and a staff laptop in VLAN 80.
+  \item \textbf{Simulated Azure link.} Two servers behind a separate router stand in for a cloud site (192.168.10.0/24). The hospital reaches them through the ISP router. We call this a \emph{simulated} site-to-site VPN, because the traffic is routed and filtered but not encrypted. No IPsec tunnel is configured.
+\end{itemize}
+
+\subsubsection{Security design}
+
+Security is applied in three places, as shown in Table~\ref{tab:pt-sec}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Where security is enforced in the Packet Tracer network}
+\label{tab:pt-sec}
+\begin{tabularx}{\linewidth}{P{3.2cm}P{3.6cm}L}
+\toprule
+\textbf{Where} & \textbf{Rule set} & \textbf{What it does}\\
+\midrule
+Core switches, VLAN 60 & \texttt{ACL-IOT-ISOLATE} & IoT devices may use DHCP and DNS and may go out to the Internet and cloud. They may not reach any hospital subnet\\
+Core switches, VLAN 80 & \texttt{ACL-WIFI-ISOLATE} & Same idea for Wi-Fi users\\
+ASA firewall, inside & \texttt{INSIDE\_ACL} & Hospital users may open the DMZ web portal on port 80 and may use ping\\
+ASA firewall, DMZ & \texttt{DMZ\_IN} & The web server may only reply to web requests. It may not start any connection into the hospital\\
+Edge router, WAN port & \texttt{WAN\_IN} & Only the simulated Azure subnet and replies to hospital traffic may come in. Everything else from the Internet is dropped\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The ASA uses security levels: inside is 100 and the DMZ is 50. It also inspects ICMP so that ping replies are allowed back.
+
+The policy we tested against is in Table~\ref{tab:pt-policy}.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Security policy for the Packet Tracer network}
+\label{tab:pt-policy}
+\begin{tabularx}{\linewidth}{P{4.2cm}P{5.2cm}L}
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Decision}\\
+\midrule
+Department PCs & EHR, DHCP-DNS and PACS servers & Allowed\\
+Department PCs & Other department PCs & Allowed\\
+Department PCs and EHR server & Simulated Azure servers & Allowed\\
+Department PCs & DMZ web portal (HTTP) & Allowed\\
+IoT and Wi-Fi devices & Internet and simulated Azure & Allowed\\
+IoT devices & Department PCs and servers & \textbf{Blocked}\\
+Wi-Fi devices (guest and staff) & Department PCs and servers & \textbf{Blocked}\\
+DMZ web portal & Any hospital subnet & \textbf{Blocked}\\
+Internet (ISP router) & Any hospital subnet & \textbf{Blocked}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Part B: The same hospital in Microsoft Azure}
+
+\subsubsection{From devices to policy}
+
+In Azure there are no switches or routers for us to configure. Microsoft runs the physical devices. What we get are software building blocks. So in this part we configured \emph{policy}, not devices. Table~\ref{tab:map} shows how each Packet Tracer idea maps to Azure.
+
+\begin{table}[H]
+\centering
+\small
+\caption{How the Packet Tracer design maps to Azure}
+\label{tab:map}
+\begin{tabularx}{\linewidth}{P{5.6cm}L}
+\toprule
+\textbf{Packet Tracer} & \textbf{Azure equivalent}\\
+\midrule
+VLANs and department switches & One subnet per department\\
+Router and routing tables (OSPF) & Built-in subnet gateway at \texttt{.1} and automatic system routes\\
+ASA firewall and ACLs & A Network Security Group (NSG) on every department subnet\\
+DMZ with web portal & DMZ subnet \texttt{snet-dmz}, created with its NSG but with no web server yet\\
+EHR and PACS servers & Servers subnet\\
+IoT isolation & IoT subnet with strict NSG rules\\
+Guest and staff Wi-Fi & Guest and Staff subnets\\
+DHCP and DNS servers & Provided by Azure\\
+Management access & Azure Bastion (Developer tier)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Some Packet Tracer features have no meaning in this Azure build and were left out: HSRP, OSPF, Spanning Tree, EtherChannel, QoS, VoIP phones, the Syslog server, the ISP router and the VPN. Azure handles redundancy and routing inside its own platform.
+
+\subsubsection{Network design}
+
+The whole hospital is one virtual network, \texttt{vnet-hospital} (10.0.0.0/16), in the Central India region. It has 12 subnets: ten department subnets (Admin 10.0.1.0/24, ICU .2, OPD .3, Rad-Lab .4, Pharmacy .5, IoT .6, Staff .7, Guest .8, Servers .10 and DMZ .20) and two subnets reserved for a firewall. The department subnets are private, so no virtual machine (VM) reaches the Internet unless a rule allows it.
+
+\subsubsection{Virtual machines}
+
+Our student subscription allows only 6 virtual CPUs in the region. The small VM sizes we wanted were not available in Central India or in the other regions our subscription allows. The only size that worked was \texttt{Standard\_B2ats\_v2}, which has 2 virtual CPUs, so we could run exactly 3 VMs.
+
+To still test six hospital roles, we gave each VM two network addresses in different subnets. Table~\ref{tab:az-vms} shows this. The test is still fair, because each network card sits in its own subnet and its traffic is checked by that subnet's NSG, exactly as if it came from a separate computer.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Virtual machines and the roles they play}
+\label{tab:az-vms}
+\begin{tabular}{llll}
+\toprule
+\textbf{VM} & \textbf{Network card} & \textbf{Private IP} & \textbf{Role}\\
+\midrule
+vm-ehr & nic-ehr & 10.0.10.10 & EHR records server (ports 1433 and 1883)\\
+vm-ehr & nic-ehr, second IP & 10.0.10.11 & PACS imaging server (port 11112)\\
+vm-a & nic-icu & 10.0.2.10 & ICU computer\\
+vm-a & nic-guest & 10.0.8.10 & Guest Wi-Fi device\\
+vm-iot & nic-iot & 10.0.6.10 & IoT medical sensor\\
+vm-iot & nic-pharmacy & 10.0.5.10 & Pharmacy computer\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All three VMs run Ubuntu 22.04, have no public IP address, and shut down automatically every night to save credit. Figure~\ref{fig:az-topo} shows the network as built.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize,
+  sub/.style={draw=accessc, fill=accessc!10, rounded corners=2pt, minimum width=2.25cm, minimum height=1.25cm, align=center},
+  emp/.style={draw=black!45, dashed, fill=black!3, rounded corners=2pt, minimum width=2.25cm, minimum height=1.25cm, align=center, text=black!60},
+  hub/.style={draw=corec, fill=corec!12, thick, rounded corners=3pt, minimum width=3.4cm, minimum height=0.95cm, align=center},
+  srv/.style={draw=srvc, fill=srvc!10, thick, rounded corners=2pt, minimum width=3.3cm, minimum height=1.9cm, align=center},
+  nsg/.style={draw=secc, fill=white, circle, inner sep=1pt, font=\tiny\bfseries, text=secc},
+  cld/.style={draw=cloudc, fill=cloudc!10, cloud, cloud puffs=10, aspect=2.2, inner sep=1pt, align=center},
+  lnk/.style={thick, black!60}, dl/.style={thick, black!40, dashed}]
+
+\node[hub] (hub) at (0,0) {\textbf{vnet-hospital} 10.0.0.0/16\\Azure system routes};
+\node[cld] (net) at (0,2.5) {Internet};
+\draw[lnk] (hub) -- (net);
+\node[sub, minimum width=2.6cm, minimum height=0.9cm] (dns) at (-7.2,2.5) {Azure DNS\\168.63.129.16};
+\draw[dl] (hub.north west) -- (dns.east);
+\node[emp, minimum width=2.9cm] (dmz) at (7.2,2.5) {\textbf{DMZ}\\10.0.20.0/24\\no VM yet};
+\draw[dl] (hub.north east) -- node[nsg, pos=0.8]{N} (dmz.west);
+\node[srv] (srv) at (8.2,0) {\textbf{Servers} 10.0.10.0/24\\vm-ehr\\EHR .10 (1433, 1883)\\PACS .11 (11112)};
+\draw[lnk] (hub.east) -- node[nsg, pos=0.75]{N} (srv.west);
+
+\node[emp] (ad) at (-8.75,-3) {\textbf{Admin}\\10.0.1.0/24\\no VM};
+\node[sub] (ic) at (-6.25,-3) {\textbf{ICU}\\10.0.2.0/24\\.10 vm-a};
+\node[emp] (op) at (-3.75,-3) {\textbf{OPD}\\10.0.3.0/24\\no VM};
+\node[emp] (rl) at (-1.25,-3) {\textbf{Rad-Lab}\\10.0.4.0/24\\no VM};
+\node[sub] (ph) at (1.25,-3) {\textbf{Pharmacy}\\10.0.5.0/24\\.10 vm-iot};
+\node[sub] (io) at (3.75,-3) {\textbf{IoT}\\10.0.6.0/24\\.10 vm-iot};
+\node[emp] (st) at (6.25,-3) {\textbf{Staff}\\10.0.7.0/24\\no VM};
+\node[sub] (gu) at (8.75,-3) {\textbf{Guest}\\10.0.8.0/24\\.10 vm-a};
+\foreach \n in {ic,ph,io,gu} { \draw[lnk] (hub.south) -- node[nsg, pos=0.82]{N} (\n.north); }
+\foreach \n in {ad,op,rl,st} { \draw[dl] (hub.south) -- node[nsg, pos=0.82]{N} (\n.north); }
+
+\node[nsg] at (-9.6,1.2) {N}; \node[right, font=\scriptsize] at (-9.4,1.2) {NSG on the subnet};
+\draw[dl] (-9.8,0.7) -- ++(0.5,0); \node[right, font=\scriptsize] at (-9.4,0.7) {subnet and NSG exist, no VM};
+\end{tikzpicture}}
+\caption{Hospital network as built in Azure: 3 VMs, 6 roles, one NSG per department subnet}
+\label{fig:az-topo}
+\end{figure}
+
+\subsubsection{Services and access}
+
+\begin{itemize}
+  \item \textbf{Simulated hospital services.} On \texttt{vm-ehr}, three small listeners wait on the EHR database port (TCP 1433), the IoT message port (TCP 1883, MQTT) and the PACS port (TCP 11112). They are simple \texttt{nc} listeners, not real database or imaging software. This is enough to prove whether the network lets a connection through.
+  \item \textbf{Tools.} \texttt{netcat}, \texttt{tcpdump} and \texttt{tshark} were installed on all three VMs.
+  \item \textbf{Azure Bastion.} Bastion (Developer tier) lets us open an SSH session to a VM from the browser, without giving any VM a public IP.
+\end{itemize}
+
+\subsubsection{Security policy with NSGs}
+
+The policy is \emph{default deny}: a flow is blocked unless a rule clearly allows it. It is enforced only by NSGs. There are 10 NSGs, one per department subnet, with 21 policy rules in total. Every NSG has two shared rules: \texttt{Allow-Bastion-SSH} at priority 100, and \texttt{Deny-All-In} at priority 4000. Azure checks lower numbers first, so \texttt{Deny-All-In} catches anything that was not allowed above it.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Security policy in Azure and the NSG rule that enforces it}
+\label{tab:az-policy}
+\begin{tabularx}{\linewidth}{P{2.9cm}P{2.6cm}P{1.9cm}P{1.5cm}L}
+\toprule
+\textbf{From} & \textbf{To} & \textbf{Port} & \textbf{Decision} & \textbf{NSG / rule}\\
+\midrule
+Admin, ICU, OPD, Rad-Lab, Pharmacy, DMZ & EHR 10.0.10.10 & TCP 1433 & Allowed & nsg-servers / Allow-EHR-SQL\\
+ICU, OPD, Rad-Lab & PACS 10.0.10.11 & TCP 11112 & Allowed & nsg-servers / Allow-PACS-DICOM\\
+IoT & EHR 10.0.10.10 & TCP 1883 & Allowed & nsg-servers / Allow-IoT-MQTT\\
+IoT & Internet or anything else & any & Blocked & nsg-iot / Deny-Internet-Out, Deny-All-Out\\
+Guest & Any hospital address & any & Blocked & nsg-guest / Deny-Hospital-Out\\
+Guest & Internet & TCP 80, 443 & Allowed & nsg-guest / Allow-Web-Out\\
+Staff & DMZ portal and Internet & TCP 80, 443 & Allowed & nsg-staff / Allow-Portal-Out, Allow-Web-Out\\
+Staff & Rest of the hospital & any & Blocked & nsg-staff / Deny-Hospital-Out\\
+Pharmacy & ICU & any & Blocked & nsg-icu / Deny-Pharmacy-In\\
+Servers & Internet & any & Blocked & nsg-servers / Deny-Internet-Out\\
+Azure Bastion & All VMs & TCP 22 & Allowed & Allow-Bastion-SSH\\
+Anything else & Any department & any & Blocked & Deny-All-In\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Pharmacy is blocked from the ICU on purpose. Pharmacy gets prescriptions from the EHR server, so departments share data through the servers and not directly with each other. If a pharmacy computer were infected, it could not spread into the ICU. This is the idea of \emph{least privilege}.
+
+\subsubsection{How the Azure policy was tested}
+
+\begin{enumerate}
+  \item \textbf{Dry run.} Each test was run once with \texttt{nc -z -w5}, which prints whether the connection was made.
+  \item \textbf{Packet capture.} For each test, \texttt{tcpdump} was started on a VM, the test command was run, and the capture was saved as a \texttt{.pcap} file and as a CSV made with \texttt{tshark}. Blocked traffic never reaches its destination, so blocked tests were captured on the source VM.
+  \item \textbf{IP flow verify.} Azure Network Watcher's IP flow verify tool was run for every test. It reports whether Azure allows or denies the flow and names the NSG rule that decided.
+\end{enumerate}
+
+So every Azure result has three separate pieces of evidence: the live command result, a packet capture and an IP flow verify result.
+
+\subsubsection{Packet replay web page}
+
+Packet Tracer has a simulation mode where you can watch packets move. Azure has nothing like it. So we built \texttt{packet-replay.html}, a single web page that replays our seven real Azure captures as an animation. Each row of a capture becomes one packet that moves from source to destination in time order. Allowed packets are shown in teal, and blocked packets are shown in red and stop at the NSG that denied them. It is a replay of recorded traffic, not a live feed.
+
+\shot{azure-replay-topology.png}{7cm}{The packet replay page showing the Azure network}{fig:replay}
+
+% ============================== RESULTS ==============================
+\section{Results and Observations}
+\label{sec:results}
+
+\subsection{Part A: Packet Tracer results}
+
+\subsubsection{Basic checks}
+
+Table~\ref{tab:pt-basic} lists the checks on switching, routing and services. All of them passed.
+
+\begin{small}
+\begin{longtable}{P{0.5cm}P{3.3cm}P{4.6cm}P{5.9cm}}
+\caption{Switching, routing and service checks in Packet Tracer}\label{tab:pt-basic}\\
+\toprule
+\textbf{\#} & \textbf{Check} & \textbf{Command or action} & \textbf{What we saw}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Check} & \textbf{Command or action} & \textbf{What we saw}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & All links up & Look at the topology & No red links. Orange links are Spanning Tree backups\\
+2 & Ports in the right VLAN & \texttt{show vlan brief} & On SW-ICU, Fa0/1 is in VLAN 20 (data) and VLAN 70 (voice)\\
+3 & Trunks & \texttt{show interfaces trunk} & Gig0/1 and Gig0/2 trunking. Gig0/1 forwards, Gig0/2 is the blocked backup\\
+4 & EtherChannel & \texttt{show etherchannel summary} & \texttt{Po1(SU)} with LACP, both members \texttt{(P)}\\
+5 & HSRP roles & \texttt{show standby brief} & SW1 Active and SW2 Standby for all 10 VLANs, preempt on\\
+6 & OSPF neighbours & \texttt{show ip ospf neighbor} & All neighbours FULL on VLAN 99 and VLAN 101\\
+7 & Routes on edge router & \texttt{show ip route} & OSPF routes to every department subnet through both cores\\
+8 & DHCP & IP Configuration, DHCP & PC-ICU got 10.10.20.10, gateway 10.10.20.1, DNS 10.10.99.11. All other devices also got addresses\\
+9 & VoIP call & Dial 1002 from phone 1001 & The other phone rings\\
+10 & Syslog & Syslog tab on the server & Log entries from Core-Dist-SW1 and the edge router\\
+11 & QoS trust & \texttt{show mls qos interface fa0/2} & \texttt{trust state: trust dscp}\\
+\end{longtable}
+\end{small}
+
+\subsubsection{Allowed and blocked traffic}
+
+Table~\ref{tab:pt-traffic} shows the policy tests. Every path that should work did work, and every path that should be blocked was blocked.
+
+\begin{small}
+\begin{longtable}{P{0.5cm}P{3.4cm}P{5.4cm}P{2.0cm}P{2.6cm}}
+\caption{Allowed and blocked traffic tests in Packet Tracer}\label{tab:pt-traffic}\\
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{From and command} & \textbf{Expected} & \textbf{Result}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{From and command} & \textbf{Expected} & \textbf{Result}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+12 & PCs to servers & Department PCs: ping 10.10.99.10, .11, .12 & Allowed & Replies\\
+13 & PC to PC & PC-ICU: ping 10.10.50.10, 10.10.10.10 & Allowed & Replies\\
+14 & Clinical to simulated Azure & PC-ICU and EHR server: ping 192.168.10.10, .20 & Allowed & Replies\\
+15 & DMZ web portal & PC-ICU and PC-Admin browser: http://172.16.10.10 & Allowed & Page loads\\
+16 & IoT and guest to Internet & Guest phone and patient monitor: ping 203.0.113.1 & Allowed & Replies\\
+17 & IoT to clinical & Patient monitor: ping 10.10.99.10, 10.10.20.10 & Blocked & Unreachable\\
+18 & Wi-Fi to clinical & Guest phone and staff laptop: ping 10.10.20.10, 10.10.99.10 & Blocked & Fails\\
+19 & DMZ to inside & Web portal: ping 10.10.99.10, 10.10.20.10 & Blocked & Fails\\
+20 & Internet to inside & ISP router: ping 10.10.99.10 and telnet to port 80 & Blocked & Fails\\
+\end{longtable}
+\end{small}
+
+One detail is worth noting. From a hospital PC, the web portal page loads but a ping to the portal fails. This is correct. The firewall lets web traffic through and nothing else, which shows that it filters by the type of traffic and not only by address.
+
+\subsubsection{Failover tests}
+
+For these tests we left a continuous ping running from PC-ICU to the EHR server (\texttt{ping -t 10.10.99.10}) and then broke something on purpose.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Failover tests in Packet Tracer}
+\label{tab:pt-failover}
+\begin{tabularx}{\linewidth}{P{0.5cm}P{3.6cm}P{4.4cm}L}
+\toprule
+\textbf{\#} & \textbf{What we broke} & \textbf{How} & \textbf{What happened}\\
+\midrule
+21 & Active uplink of SW-ICU & Shut Gig0/1 on SW-ICU & About 5 pings lost, then replies came back through Gig0/2\\
+22 & One cable of the EtherChannel & Shut Gig0/1 on Core-Dist-SW1 & \texttt{Po1} stayed up on the other cable: \texttt{Po1(SU) Gig0/1(D) Gig0/2(P)}\\
+23 & The whole of Core-Dist-SW1 & Shut all its ports & About 5 pings lost, then replies came back. Core-Dist-SW2 became HSRP Active for all 10 VLANs. The simulated Azure site and the DMZ portal were still reachable\\
+24 & Recovery of Core-Dist-SW1 & Bring its ports back up & SW1 became Active again by itself (preempt)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+So the loss of one uplink, one core-to-core cable or one whole core switch does not stop a doctor from reaching patient records. The cost is a few seconds of interruption.
+
+\shot{pt-failover.png}{4.5cm}{Continuous ping from PC-ICU during the core switch failure}{fig:pt-failover}
+
+\subsubsection{Problems found and fixed during testing}
+
+Testing was the most useful part of the project. The first build looked fine on screen, but the tests found eleven real problems. Table~\ref{tab:pt-fixes} lists them. Several were security holes that we would never have noticed without testing the blocked paths.
+
+\begin{small}
+\begin{longtable}{P{0.5cm}P{6.4cm}P{7.6cm}}
+\caption{Problems found during testing and how we fixed them}\label{tab:pt-fixes}\\
+\toprule
+\textbf{\#} & \textbf{Problem} & \textbf{Fix}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Problem} & \textbf{Fix}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+1 & The link from Core-Dist-SW2 to the firewall was down & Brought both ends up\\
+2 & On Core-Dist-SW1, VLAN 101 used the same address as the HSRP virtual IP & Changed it to 10.10.101.2 to match the other VLANs\\
+3 & OSPF neighbours on some VLANs kept dropping or stayed stuck & Made the department VLANs passive. The cores now peer only on VLAN 99 and 101\\
+4 & The edge router had no OSPF routes, so replies never came back & Restarted the OSPF process. Routes to all subnets appeared\\
+5 & IP phones could not register & Enabled CME on the edge router and pointed the phones' DHCP option at it\\
+6 & The firewall had no DMZ, so nobody could reach the portal & Created the DMZ zone (172.16.10.1), added routes and ICMP inspection\\
+7 & The firewall's inside rule blocked the portal & Allowed HTTP to the portal and ping\\
+8 & The IoT and Wi-Fi ACLs existed but were not applied, and IoT could reach the EHR server & Applied both ACLs on the VLAN interfaces and removed the lines that let IoT in\\
+9 & The DMZ web server could reach the EHR server & Added \texttt{DMZ\_IN}: the server can only answer web requests\\
+10 & The Internet side could reach the EHR server on port 80 & Added \texttt{WAN\_IN} on the edge router's WAN port\\
+11 & The firewall's return route pointed at SW1's own address, so the DMZ broke when SW1 failed & Pointed the route at the HSRP virtual IP only\\
+\end{longtable}
+\end{small}
+
+\subsubsection{Limits of Packet Tracer}
+
+Some things could not be done because the simulator does not support them:
+
+\begin{itemize}
+  \item The \texttt{police} command is not supported, so IoT traffic is isolated and marked low priority but not rate limited.
+  \item The ASA does not accept \texttt{logging} commands, so Syslog comes only from the core switch and the edge router.
+  \item The link to the Azure site is routed and filtered, not encrypted. No IPsec tunnel is configured.
+  \item Internet traffic does not pass through the ASA. It is filtered by the \texttt{WAN\_IN} ACL on the edge router instead.
+\end{itemize}
+
+\subsection{Part B: Azure results}
+
+\subsubsection{Test results}
+
+All seven tests matched the policy. Table~\ref{tab:az-results} shows them.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Azure test results, with the NSG rule named by IP flow verify}
+\label{tab:az-results}
+\begin{tabularx}{\linewidth}{P{0.4cm}P{3.0cm}P{2.9cm}P{1.5cm}P{1.8cm}L}
+\toprule
+\textbf{\#} & \textbf{Test} & \textbf{Source to destination} & \textbf{Expected} & \textbf{Observed} & \textbf{Rule that decided}\\
+\midrule
+1 & ICU to EHR, TCP 1433 & 10.0.2.10 to 10.0.10.10 & Allowed & Connected & nsg-servers / Allow-EHR-SQL\\
+2 & ICU to PACS, TCP 11112 & 10.0.2.10 to 10.0.10.11 & Allowed & Connected & nsg-servers / Allow-PACS-DICOM\\
+3 & Pharmacy to EHR, TCP 1433 & 10.0.5.10 to 10.0.10.10 & Allowed & Connected & nsg-servers / Allow-EHR-SQL\\
+4 & Guest to EHR, TCP 1433 & 10.0.8.10 to 10.0.10.10 & Blocked & Timed out & nsg-guest / Deny-Hospital-Out\\
+5 & Pharmacy to ICU, TCP 22 & 10.0.5.10 to 10.0.2.10 & Blocked & Timed out & nsg-icu / Deny-Pharmacy-In\\
+6 & IoT to EHR, TCP 1883 & 10.0.6.10 to 10.0.10.10 & Allowed & Connected & nsg-servers / Allow-IoT-MQTT\\
+7 & IoT to Internet, TCP 443 & 10.0.6.10 to example.com & Blocked & Timed out & nsg-iot / Deny-Internet-Out\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\shot{azure-ipflow.png}{5cm}{IP flow verify in the Azure portal naming the rule for a test}{fig:az-ipflow}
+
+\subsubsection{What the packet captures show}
+
+The captures tell the same story as the table, but at packet level.
+
+\begin{itemize}
+  \item \textbf{Allowed tests (1, 2, 3 and 6).} Each capture has a full TCP three-way handshake, SYN, SYN-ACK and ACK, followed by a clean close with FIN packets. In test 1 the server's SYN-ACK came back about 0.05 milliseconds after the SYN was seen at the server.
+  \item \textbf{Blocked tests (4 and 5).} Each capture has only SYN packets from the source: the first one and four retries about one second apart. There is no reply at all. This is what a silent drop by an NSG looks like. The sender is not told ``no''. It just hears nothing.
+  \item \textbf{Test 7.} The DNS lookup for \texttt{example.com} works first, because Azure's own DNS service (168.63.129.16) is allowed by the platform. The name resolves to two public addresses. Then the SYN packets to port 443 on those addresses get no reply.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\small, >={Stealth[length=2.3mm]}]
+% Allowed
+\node[font=\bfseries\small] at (2,1.25) {Allowed: test 1, ICU to EHR};
+\draw[thick] (0,0.2) node[above, font=\footnotesize]{ICU} -- (0,-3.5);
+\draw[thick] (4,0.2) node[above, font=\footnotesize]{EHR} -- (4,-3.5);
+\draw[->, thick, okc] (0,-0.5) -- node[above, font=\footnotesize]{SYN} (4,-0.8);
+\draw[->, thick, okc] (4,-1.2) -- node[above, font=\footnotesize]{SYN, ACK} (0,-1.5);
+\draw[->, thick, okc] (0,-1.9) -- node[above, font=\footnotesize]{ACK} (4,-2.2);
+\draw[<->, thick, okc] (0,-2.9) -- node[above, font=\footnotesize]{FIN / ACK (clean close)} (4,-2.9);
+% Blocked
+\node[font=\bfseries\small] at (10,1.25) {Blocked: test 4, Guest to EHR};
+\draw[thick] (7.6,0.2) node[above, font=\footnotesize]{Guest} -- (7.6,-3.5);
+\draw[thick] (12.4,0.2) node[above, font=\footnotesize]{EHR} -- (12.4,-3.5);
+\draw[thick, secc, dashed] (9.6,0.2) node[above, font=\footnotesize, text=secc]{nsg-guest} -- (9.6,-3.5);
+\foreach \y/\t in {-0.5/SYN, -1.15/{SYN (retry)}, -1.8/{SYN (retry)}, -2.45/{SYN (retry)}, -3.1/{SYN (retry)}}
+  { \draw[->, thick, secc] (7.6,\y) -- node[above, font=\footnotesize]{\t} (9.5,\y); \node[secc, font=\bfseries] at (9.85,\y) {$\times$}; }
+\node[font=\footnotesize, text=black!60, align=center] at (11.1,-1.6) {no packet\\arrives,\\no reply};
+\end{tikzpicture}
+\caption{What the captures show for an allowed flow and for a blocked flow}
+\label{fig:handshake}
+\end{figure}
+
+One note on these tests: Admin, OPD, Radiology, Staff and the DMZ have their subnets and NSGs in place but no VM, so their rules were not tested with real traffic.
+
+\subsection{Observations}
+
+\begin{enumerate}
+  \item \textbf{Segmentation works in both worlds.} A VLAN with an ACL in Packet Tracer and a subnet with an NSG in Azure do the same job. The idea carries over even though the tools are completely different.
+  \item \textbf{Blocked tests matter as much as allowed tests.} Our first Packet Tracer build passed every ``it works'' test and still had three serious holes: IoT, the DMZ and the Internet could all reach the patient database. We only found them by testing what should fail.
+  \item \textbf{Redundancy must be designed end to end.} HSRP alone was not enough. The firewall's return route also had to point at the virtual gateway, otherwise the DMZ broke during failover.
+  \item \textbf{The cloud removes some work and adds other work.} In Azure we did not configure routing, DHCP, spanning tree or gateway redundancy at all. But we had to deal with quotas, VM sizes that were not available, and cost.
+  \item \textbf{Default deny is easier to reason about.} In Azure every NSG ends with a deny-all rule, so anything we forgot is blocked. In Packet Tracer our first rules allowed too much, and we had to find the gaps one by one.
+\end{enumerate}
+
+The two builds do not use exactly the same policy, and we want to be clear about that. Table~\ref{tab:diff} lists the differences.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Differences between the two builds}
+\label{tab:diff}
+\begin{tabularx}{\linewidth}{P{3.6cm}LL}
+\toprule
+\textbf{Point} & \textbf{Packet Tracer} & \textbf{Azure}\\
+\midrule
+IoT to EHR server & Blocked completely & Allowed on one port only (TCP 1883) for sensor readings\\
+Department to department & Allowed between clinical departments & Blocked by default. For example Pharmacy cannot reach ICU\\
+Redundancy & HSRP, EtherChannel and Spanning Tree, tested by us & Handled by the Azure platform, not tested by us\\
+Evidence & Ping, browser and \texttt{show} commands & Real packet captures and IP flow verify\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================= CONCLUSION ============================
+\section{Conclusion and Future Work}
+\label{sec:concl}
+
+\subsection{Conclusion}
+
+We designed a segmented, secure and redundant hospital network and built it in two ways.
+
+In Cisco Packet Tracer, the network has ten VLANs, two Layer~3 core switches with HSRP and an LACP EtherChannel, OSPF routing, an ASA firewall with a DMZ, DHCP, DNS, a web portal, Syslog, IP phones with a voice VLAN, DSCP-based QoS, a Wi-Fi access point and a simulated cloud site. All 24 checks passed. Clinical staff can reach the servers, the portal and the cloud site. IoT devices, Wi-Fi users, the DMZ and the Internet cannot reach clinical systems. When a whole core switch fails, traffic moves to the other one after about five lost pings.
+
+In Microsoft Azure, the same hospital became one virtual network with 12 subnets and 10 default-deny NSGs, with 3 VMs covering 6 hospital roles. All 7 tests matched the policy. Every allowed flow connected, every forbidden flow was dropped, and IP flow verify named the exact rule each time.
+
+The main thing we learnt is that a network is not finished when it works. It is finished when it has been tested against the things it should refuse and the failures it should survive. Eleven problems in our first build were found only that way.
+
+\subsection{Future work}
+
+\begin{itemize}
+  \item \textbf{Real VPN.} Replace the simulated cloud link in Packet Tracer with a real IPsec site-to-site tunnel.
+  \item \textbf{Firewall in the Internet path.} Move the edge router behind the firewall's outside interface so that Internet traffic passes through the ASA.
+  \item \textbf{Rate limiting for IoT.} Add traffic policing for the IoT VLAN on real hardware, since Packet Tracer does not support it.
+  \item \textbf{Web portal in Azure.} Put web servers in the DMZ subnet behind a public load balancer and test Internet access and failover to a second server.
+  \item \textbf{More VMs in Azure.} With more quota, add VMs for Admin, OPD, Radiology and Staff so that their NSG rules are tested with real traffic.
+\end{itemize}
+
+% ============================= REFERENCES ============================
+\begin{thebibliography}{99}
+\addcontentsline{toc}{section}{References}
+\small
+
+\bibitem{kumar2023}
+R.~L. Hemanth Kumar, N. Varsha, and G.~S. Nagaraja, ``High speed network design for health care application services via cloud based services,'' \textit{International Journal for Research in Applied Science and Engineering Technology (IJRASET)}, vol.~11, no.~VIII, Aug. 2023.
+
+\bibitem{jassim2024}
+M.~R. Jassim, ``Smart hospital network enterprise design for Medicine City hospital via Packet Tracer,'' \textit{Anbar Journal of Engineering Science}, vol.~15, no.~1, pp.~77--90, 2024, doi: 10.37649/aengs.2024.144601.1065.
+
+\bibitem{ghosh2025}
+S. Ghosh, T. Bhuniya, and D.~R. Sona, ``MediNet: An optimized networking architecture for secure and efficient healthcare data traffic management,'' in \textit{Proc. Innovations in Power and Advanced Computing Technologies (i-PACT)}, IEEE, 2025, doi: 10.1109/I-PACT65952.2025.11308060.
+
+\bibitem{mughaid2026}
+A. Mughaid, M. AlJamal, A. Alnatsheh, M. Obiedat, and F. Hussein, ``Secure and adaptive IoT network architecture for smart hospitals with load balancing in diabetic care systems,'' \textit{International Journal of Advances in Soft Computing and its Applications}, vol.~18, no.~1, Mar. 2026.
+
+\bibitem{liu2025}
+C. Liu, W. Shen, W. Lyu, X. Xu, and X. Ling, ``A study on network architectures and security for small and medium-sized enterprises,'' in \textit{Proc. 8th Int. Conf. on Computer Information Science and Artificial Intelligence (CISAI 2025)}, Wuhan, China, ACM, 2025, doi: 10.1145/3773365.3773603.
+
+\bibitem{siddique2011}
+Z.~A. Siddique, ``The hospital network: A new approach towards networking,'' \textit{NICE Research Journal of Computer Science (NICE-RJCS)}, 2011.
+
+\bibitem{sebagabo2025}
+L.~I. Sebagabo, K.~N. Jonathan, and D. Sumbiri, ``Hospital emergency queue detection using inter-VLAN routing,'' \textit{Journal of Information and Technology}, vol.~5, no.~7, pp.~1--12, Aug. 2025.
+
+\bibitem{uslu2020}
+B.~\c{C}. Uslu, E. Okay, and E. Dursun, ``Analysis of factors affecting IoT-based smart hospital design,'' \textit{Journal of Cloud Computing: Advances, Systems and Applications}, vol.~9, art.~67, 2020, doi: 10.1186/s13677-020-00215-5.
+
+\bibitem{yadegari2025}
+F. Yadegari and A. Asosheh, ``A unified IoT architectural model for smart hospitals: Enhancing interoperability, security, and efficiency through clinical information systems (CIS),'' \textit{Journal of Big Data}, vol.~12, art.~149, 2025, doi: 10.1186/s40537-025-01197-4.
+
+\bibitem{abdulghaffar2020}
+A. AbdulGhaffar, S.~M. Mostafa, A. Alsaleh, T. Sheltami, and E.~M. Shakshuki, ``Internet of Things based multiple disease monitoring and health improvement system,'' \textit{Journal of Ambient Intelligence and Humanized Computing}, vol.~11, pp.~1021--1029, 2020, doi: 10.1007/s12652-019-01204-6.
+
+\bibitem{aljoboury2018}
+I.~M. Al-Joboury and E.~H. Al-Hemiary, ``Internet of Things architecture based cloud for healthcare,'' \textit{Iraqi Journal of Information and Communications Technology (IJICT)}, vol.~1, no.~1, pp.~18--26, Mar. 2018.
+
+\bibitem{sallabi2025}
+F.~M. Sallabi, H.~M. Khater, A. Tariq, M. Hayajneh, K. Shuaib, and E.~S. Barka, ``Smart healthcare network management: A comprehensive review,'' \textit{Mathematics}, vol.~13, no.~6, art.~988, 2025, doi: 10.3390/math13060988.
+
+\bibitem{anwar2021}
+R.~W. Anwar, T. Abdullah, and F. Pastore, ``Firewall best practices for securing smart healthcare environment: A review,'' \textit{Applied Sciences}, vol.~11, no.~19, art.~9183, 2021, doi: 10.3390/app11199183.
+
+\bibitem{gao2022}
+S. Gao, ``Network security problems and countermeasures of hospital information system after going to the cloud,'' \textit{Computational and Mathematical Methods in Medicine}, vol.~2022, art.~9725741, 2022, doi: 10.1155/2022/9725741.
+
+\end{thebibliography}
+
+\end{document}
